@@ -33,16 +33,11 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .big{font-size:clamp(32px,11vw,50px);font-weight:900;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
 .neg{color:var(--bad)}
 .pos{color:var(--good)}
-.wallets{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-bottom:10px}
-.wallets button{flex:1 0 140px;background:var(--card);border-radius:20px;padding:12px 14px;text-align:left}
-.wallets .num{display:block;font-size:18px}
-.two{display:flex;gap:8px;margin-bottom:22px}
 .pill{background:var(--card);border-radius:99px;min-height:48px;padding:0 18px;font-weight:800;font-size:15px}
 .pill.dark{background:var(--ink);color:var(--bg)}
-.two .pill{flex:1}
 .wide{width:100%;margin-top:8px}
-.tabs{display:flex;justify-content:center;gap:28px;margin-bottom:18px}
-.tabs button{font-size:17px;font-weight:800;color:var(--mute);padding:4px 0 9px;border-bottom:4px solid transparent}
+.tabs{display:flex;justify-content:center;gap:20px;margin-bottom:18px}
+.tabs button{font-size:16px;font-weight:800;color:var(--mute);padding:4px 0 9px;border-bottom:4px solid transparent}
 .tabs button[aria-selected=true]{color:var(--ink);border-color:var(--ink)}
 .chips{display:flex;gap:7px;margin-bottom:12px;flex-wrap:wrap}
 .chips button{padding:9px 15px;border-radius:99px;background:var(--card);font-size:13px;color:var(--mute)}
@@ -64,7 +59,8 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .line{padding:9px 0}.line+.line{border-top:1px solid var(--line)}
 .dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:1;display:flex;gap:4px;padding:5px;border-radius:99px;background:var(--card);border:1px solid var(--line);box-shadow:0 8px 26px rgba(0,0,0,.18)}
 .dock button{width:58px;height:42px;border-radius:99px;display:grid;place-items:center;color:var(--mute)}
-.dock button[aria-current=page]{background:var(--ink);color:var(--bg)}
+.dock button[aria-current=page]{background:var(--line);color:var(--ink)}
+.dock button.plus{background:var(--ink);color:var(--bg)}
 .veil{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:2}
 .sheet{background:var(--bg);width:100%;max-width:460px;border-radius:30px 30px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
 label,.label{display:block;font-size:13px;color:var(--mute);margin:14px 4px 6px}
@@ -97,7 +93,7 @@ textarea{width:100%;height:90px;border:0;border-radius:16px;background:var(--car
 </div>
 <nav class="dock" aria-label="Navegação">
  <button data-nav="home" aria-label="Início"></button>
- <button data-nav="summary" aria-label="Resumo"></button>
+ <button class="plus" data-act="add" aria-label="Nova entrada ou saída"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
  <button data-nav="profile" aria-label="Perfil e backup"></button>
 </nav>
 <div class="veil" id="veil" hidden><div class="sheet" role="dialog" aria-modal="true" id="sheet"></div></div>
@@ -181,15 +177,14 @@ function grouped(list,empty){
   if(!list.length)return `<div class="empty">${empty}</div>`;
   let m='',h='';list.forEach(t=>{const n=t.date.slice(0,7);if(n!==m){m=n;h+=`<h3>${monthName(m)}</h3>`}h+=txRow(t)});return h;
 }
-const addButtons=()=>`<div class="two"><button class="pill dark" data-act="add" data-id="in">＋ Entrada</button><button class="pill dark" data-act="add" data-id="out">− Saída</button></div>`;
 
 function homeHTML(){
   const cs=cards(),total=cs.reduce((s,c)=>s+bal(c),0);
   let h=`<section class="hero"><div class="big${total<0?' neg':''}">${brl(total)}</div><div class="sub">Saldo atual</div></section>`;
-  if(cs.length)h+=`<div class="wallets">${cs.map(c=>`<button data-act="open" data-kind="card" data-id="${esc(c.id)}"><span class="sub">${esc(c.name)}</span>${money(bal(c))}</button>`).join('')}</div>`+addButtons();
-  else h+='<div class="box empty">Comece criando um cartão de débito com o saldo que ele tem hoje.<button class="pill dark wide" data-act="new-card">＋ Novo cartão</button></div>';
-  h+=`<nav class="tabs" role="tablist">${[['hist','Histórico'],['card','Cartões'],['cat','Categorias']].map(([v,l])=>`<button role="tab" data-act="tab" data-id="${v}" aria-selected="${tab===v}">${l}</button>`).join('')}</nav>`;
-  if(tab==='hist'){
+  if(!cs.length)h+='<div class="box empty">Comece criando um cartão de débito com o saldo que ele tem hoje.<button class="pill dark wide" data-act="new-card">＋ Novo cartão</button></div>';
+  h+=`<nav class="tabs" role="tablist">${[['hist','Histórico'],['card','Cartões'],['cat','Categorias'],['sum','Resumo']].map(([v,l])=>`<button role="tab" data-act="tab" data-id="${v}" aria-selected="${tab===v}">${l}</button>`).join('')}</nav>`;
+  if(tab==='sum')h+=summaryHTML();
+  else if(tab==='hist'){
     h+=`<div class="chips">${[['all','Tudo'],['in','Receitas'],['out','Despesas']].map(([v,l])=>`<button data-act="filter" data-id="${v}" aria-pressed="${filter===v}">${l}</button>`).join('')}</div>`;
     h+=txs().filter(t=>filter==='all'||t.type===filter).map(txRow).join('')||'<div class="empty">Nenhum lançamento ainda.</div>';
   }else if(tab==='card'){
@@ -198,8 +193,10 @@ function homeHTML(){
   }else{
     const m=today().slice(0,7),now=of('tx').filter(t=>t.date.startsWith(m));
     for(const [type,title] of [['in','Receitas'],['out','Despesas']]){
-      h+=`<h3>${title} · este mês</h3><div class="grid">${cats().filter(c=>c.type===type).map(c=>`<button class="box" data-act="open" data-kind="cat" data-id="${esc(c.id)}"><span class="ico">${svg(c.icon)}</span><span class="sub">${esc(c.name)}</span><span class="num">${val(sum(now.filter(t=>catOf(t).id===c.id)),type)}</span></button>`).join('')}</div>`;
+      const used=cats().filter(c=>c.type===type&&now.some(t=>catOf(t).id===c.id));
+      if(used.length)h+=`<h3>${title} · este mês</h3><div class="grid">${used.map(c=>`<button class="box" data-act="open" data-kind="cat" data-id="${esc(c.id)}"><span class="ico">${svg(c.icon)}</span><span class="sub">${esc(c.name)}</span><span class="num">${val(sum(now.filter(t=>catOf(t).id===c.id)),type)}</span></button>`).join('')}</div>`;
     }
+    if(!now.length)h+='<div class="empty">Nenhuma movimentação neste mês.</div>';
     h+='<button class="pill dark wide" style="margin-top:14px" data-act="new-cat">＋ Nova categoria</button>';
   }
   return h;
@@ -212,11 +209,10 @@ function detailHTML(){
   const list=txs().filter(t=>isCard?t.card===x.id:catOf(t).id===x.id);
   let h=`<div class="back"><button class="round" data-act="back" aria-label="Voltar">${svg('back')}</button><span class="ico" style="background:var(--card)">${svg(isCard?'card':x.icon)}</span><h2 style="flex:1">${esc(x.name)}</h2>${x.fixed?'':`<button class="pill" data-act="edit-${isCard?'card':'cat'}" data-id="${esc(x.id)}">Editar</button>`}</div>`;
   if(isCard){
-    h+=`<section class="hero"><div class="big${bal(x)<0?' neg':''}">${brl(bal(x))}</div><div class="sub">Saldo no ${esc(x.name)}</div></section>`+addButtons();
+    h+=`<section class="hero"><div class="big${bal(x)<0?' neg':''}">${brl(bal(x))}</div><div class="sub">Saldo no ${esc(x.name)}</div></section>`;
     h+=`<div class="box row"><div><div class="sub">Entrou</div><span class="num">${val(sum(list.filter(t=>t.type==='in')),'in')}</span></div><div><div class="sub">Saiu</div><span class="num">${val(sum(list.filter(t=>t.type==='out')),'out')}</span></div><div><div class="sub">Saldo inicial</div>${money(x.initial)}</div></div>`;
   }else{
     h+=`<section class="hero"><div class="big">${val(sum(list),x.type)}</div><div class="sub">Total ${x.type==='in'?'que entrou':'gasto'} nesta categoria</div></section>`;
-    if(cards().length)h+=`<button class="pill dark wide" data-act="add" data-id="${x.type}">${x.type==='in'?'＋ Entrada':'− Saída'} em ${esc(x.name)}</button>`;
   }
   return h+grouped(list,'Nada lançado aqui ainda.');
 }
@@ -249,7 +245,7 @@ function render(){
   paint();
   if(!ready)return;
   $('top').hidden=!(nav==='home'&&!detail)&&nav==='home';
-  $('view').innerHTML=nav==='summary'?summaryHTML():nav==='profile'?profileHTML():detail?detailHTML():homeHTML();
+  $('view').innerHTML=nav==='profile'?profileHTML():detail?detailHTML():homeHTML();
 }
 
 /* formulários */
@@ -381,15 +377,16 @@ document.addEventListener('click',e=>{
   if(a==='close')return close();
   if(!ready)return;
   if(a.startsWith('bk-'))return backup(a);
-  if(a==='tab'){tab=id;render()}
+  if(a==='tab'){tab=id;month=today().slice(0,7);render()}
   else if(a==='filter'){filter=id;render()}
   else if(a==='open'){detail={kind:b.dataset.kind,id};render();scrollTo(0,0)}
   else if(a==='back'){detail=null;render()}
   else if(a==='month'){const [y,m]=month.split('-').map(Number),d=new Date(y,m-1+Number(id),1);month=d.getFullYear()+'-'+pad(d.getMonth()+1);render()}
   else if(a==='add'){
-    const init={type:id};
+    if(!cards().length)return open('card');
+    const init={};
     if(detail&&detail.kind==='card')init.card=detail.id;
-    if(detail&&detail.kind==='cat')init.cat=detail.id;
+    if(detail&&detail.kind==='cat'){const c=cats().find(x=>x.id===detail.id);if(c){init.cat=c.id;init.type=c.type}}
     open('tx',null,init);
   }
   else if(a==='new-card')open('card');
