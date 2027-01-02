@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Dia a Dia</title>
-<meta name="theme-color" content="#efefef">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <meta name="claude:search" content="Aplicativo de gastos do dia a dia em português, com visual monocromático e modos claro e escuro. Registra entradas e saídas em cartões de débito e categorias, mostra o saldo, o resumo do mês e faz backup. Parecido com uma carteira ou controle financeiro simples.">
@@ -79,6 +78,26 @@ input[data-money]{font-size:28px;font-weight:900;height:60px;caret-color:transpa
 .file{display:grid;place-items:center;color:var(--ink);cursor:pointer;margin:8px 0 0}
 textarea{width:100%;height:90px;border:0;border-radius:16px;background:var(--card);color:inherit;padding:12px;font:12px monospace;margin-top:8px}
 #note{font-size:12px;color:var(--mute);text-align:center;margin-top:18px}
+.tools{gap:5px}.tools .round{width:39px;height:39px}h1{font-size:18px}
+.dock{z-index:3;gap:0;padding:2px 8px}
+.dock button,.dock button.plus,.dock button[aria-current=page]{width:52px;height:44px;border-radius:0;background:none;color:var(--ink)}
+.dock button:active{opacity:.4}
+.sheet{height:100%;max-height:none;border-radius:0;padding-top:calc(16px + env(safe-area-inset-top));padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+.veil{align-items:stretch}.veil.closing{pointer-events:none}
+body{overflow-x:hidden}
+.pad button{height:44px}
+.seg button[data-pick=type][data-id=in][aria-pressed=true]{background:var(--good);color:var(--bg)}
+.seg button[data-pick=type][data-id=out][aria-pressed=true]{background:var(--bad);color:#fff}
+form[data-type=in] input[data-money]{color:var(--good)}
+form[data-type=out] input[data-money]{color:var(--bad)}
+.icons{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+.icons button{height:50px;border-radius:16px;background:var(--card);display:grid;place-items:center}
+.icons button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.icons.colors{grid-template-columns:repeat(4,1fr)}
+.ico.cc,.icons button.cc{color:#fff;border:1px solid rgba(128,128,128,.35)}
+.ico.cc.light,.icons button.cc.light{color:#161616}
+.icons button.cc[aria-pressed=true]{color:#fff;outline:3px solid var(--ink);outline-offset:2px}
+.icons button.cc.light[aria-pressed=true]{color:#161616}
 </style>
 </head>
 <body>
@@ -86,7 +105,7 @@ textarea{width:100%;height:90px;border:0;border-radius:16px;background:var(--car
 <header id="top">
  <div class="logo">$</div>
  <div><h1>Dia a Dia</h1><div class="sub" id="today"></div></div>
- <div class="tools"><button class="round" data-act="theme" id="themebtn"></button><button class="round" data-act="hide" id="hidebtn"></button></div>
+ <div class="tools"><button class="round" data-act="theme" id="themebtn"></button><button class="round" data-nav="profile" aria-label="Backup" title="Backup"></button><button class="round" data-act="hide" id="hidebtn"></button></div>
 </header>
 <main id="view"><div class="empty">Carregando…</div></main>
 <p id="note" role="status"></p>
@@ -94,7 +113,7 @@ textarea{width:100%;height:90px;border:0;border-radius:16px;background:var(--car
 <nav class="dock" aria-label="Navegação">
  <button data-nav="home" aria-label="Início"></button>
  <button class="plus" data-act="add" aria-label="Nova entrada ou saída"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
- <button data-nav="profile" aria-label="Perfil e backup"></button>
+ <button data-nav="summary" aria-label="Resumo"></button>
 </nav>
 <div class="veil" id="veil" hidden><div class="sheet" role="dialog" aria-modal="true" id="sheet"></div></div>
 <script>
@@ -102,6 +121,7 @@ textarea{width:100%;height:90px;border:0;border-radius:16px;background:var(--car
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const P={
+save:'<path d="M5 3h11l5 5v13H3V3zM7 3v6h8V3M7 21v-7h10v7"/>',
 home:'<path d="M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/>',
 chart:'<path d="M5 20v-7M12 20V4M19 20v-11"/>',
 user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>',
@@ -131,6 +151,15 @@ travel:'<path d="M22 2L2 10l8 4 4 8zM10 14L22 2"/>',
 phone:'<rect x="7" y="2" width="10" height="20" rx="3"/><path d="M11 18h2"/>',
 fit:'<path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/>'};
 const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${Object.hasOwn(P,k)?P[k]:P.money}</svg>`;
+const COLORS={roxo:'#820ad1',preto:'#1d1d1f',laranja:'#ff7a00',vermelho:'#d6202a',azul:'#1458d4',amarelo:'#f8cd00',verde:'#13803f',cinza:'#8a8a8f'};
+function guessColor(name){
+  const n=String(name||'').toLowerCase();
+  for(const [re,c] of [[/nu ?bank|roxinho|^nu$/,'roxo'],[/inter|ita[uú]/,'laranja'],[/santander|bradesco/,'vermelho'],[/caixa|mercado ?pago|porto/,'azul'],[/brasil|^bb|will/,'amarelo'],[/picpay|next|sicoob|sicredi|stone/,'verde']])if(re.test(n))return c;
+  return 'preto';
+}
+const colorOf=c=>Object.hasOwn(COLORS,c.color)?c.color:guessColor(c.name);
+const light=k=>k==='amarelo'?' light':'';
+const chip=c=>`<span class="ico cc${light(colorOf(c))}" style="background:${COLORS[colorOf(c)]}">${svg('card')}</span>`;
 const C=(id,type,name,icon)=>({id,type,name,icon,fixed:true});
 const DEF=[C('rgeral','in','Receitas gerais','in'),C('salario','in','Salário','money'),C('extra','in','Renda extra','work'),C('rpresente','in','Presentes recebidos','gift'),
 C('dgeral','out','Despesas gerais','out'),C('alimentacao','out','Alimentação','food'),C('mercado','out','Mercado','cart'),C('transporte','out','Transporte','car'),C('moradia','out','Moradia','house'),C('contas','out','Contas','receipt'),C('saude','out','Saúde','health'),C('lazer','out','Lazer','game'),C('compras','out','Compras','bag'),C('estudos','out','Estudos','study'),C('assinaturas','out','Assinaturas','repeat'),C('pets','out','Pets','pet')];
@@ -162,10 +191,9 @@ const isDark=()=>theme?theme==='dark':(document.documentElement.dataset.hostThem
 function setTheme(t){theme=t;try{t?localStorage.setItem('dia-a-dia-tema',t):localStorage.removeItem('dia-a-dia-tema')}catch(e){}render()}
 function paint(){
   const d=isDark();document.documentElement.dataset.theme=d?'dark':'light';
-  document.querySelector('meta[name=theme-color]').content=d?'#0e0e0f':'#efefef';
   $('themebtn').innerHTML=svg(d?'sun':'moon');$('themebtn').setAttribute('aria-label',d?'Usar modo claro':'Usar modo escuro');
   $('hidebtn').innerHTML=svg('eye').replace('</svg>',(hidden?'<path d="M3 3l18 18"/>':'')+'</svg>');$('hidebtn').setAttribute('aria-label',hidden?'Mostrar valores':'Ocultar valores');
-  document.querySelectorAll('[data-nav]').forEach(b=>{b.innerHTML=svg({home:'home',summary:'chart',profile:'user'}[b.dataset.nav]);b.toggleAttribute('aria-current',false);if(b.dataset.nav===nav)b.setAttribute('aria-current','page')});
+  document.querySelectorAll('[data-nav]').forEach(b=>{b.innerHTML=svg({home:'home',summary:'chart',profile:'save'}[b.dataset.nav]);b.toggleAttribute('aria-current',false);if(b.dataset.nav===nav)b.setAttribute('aria-current','page')});
 }
 sys.addEventListener('change',()=>render());
 
@@ -182,13 +210,12 @@ function homeHTML(){
   const cs=cards(),total=cs.reduce((s,c)=>s+bal(c),0);
   let h=`<section class="hero"><div class="big${total<0?' neg':''}">${brl(total)}</div><div class="sub">Saldo atual</div></section>`;
   if(!cs.length)h+='<div class="box empty">Comece criando um cartão de débito com o saldo que ele tem hoje.<button class="pill dark wide" data-act="new-card">＋ Novo cartão</button></div>';
-  h+=`<nav class="tabs" role="tablist">${[['hist','Histórico'],['card','Cartões'],['cat','Categorias'],['sum','Resumo']].map(([v,l])=>`<button role="tab" data-act="tab" data-id="${v}" aria-selected="${tab===v}">${l}</button>`).join('')}</nav>`;
-  if(tab==='sum')h+=summaryHTML();
-  else if(tab==='hist'){
+  h+=`<nav class="tabs" role="tablist">${[['hist','Histórico'],['card','Cartões'],['cat','Categorias']].map(([v,l])=>`<button role="tab" data-act="tab" data-id="${v}" aria-selected="${tab===v}">${l}</button>`).join('')}</nav>`;
+  if(tab==='hist'){
     h+=`<div class="chips">${[['all','Tudo'],['in','Receitas'],['out','Despesas']].map(([v,l])=>`<button data-act="filter" data-id="${v}" aria-pressed="${filter===v}">${l}</button>`).join('')}</div>`;
     h+=txs().filter(t=>filter==='all'||t.type===filter).map(txRow).join('')||'<div class="empty">Nenhum lançamento ainda.</div>';
   }else if(tab==='card'){
-    h+=cs.map(c=>{const l=of('tx').filter(t=>t.card===c.id);return `<button class="box" data-act="open" data-kind="card" data-id="${esc(c.id)}"><div class="row"><span class="name"><span class="ico">${svg('card')}</span><span>${esc(c.name)}<span class="sub" style="display:block">Débito</span></span></span>${money(bal(c))}</div><div class="row sub" style="margin-top:12px"><span>Entrou ${val(sum(l.filter(t=>t.type==='in')),'in')}</span><span>Saiu ${val(sum(l.filter(t=>t.type==='out')),'out')}</span></div></button>`}).join('');
+    h+=cs.map(c=>{const l=of('tx').filter(t=>t.card===c.id);return `<button class="box" data-act="open" data-kind="card" data-id="${esc(c.id)}"><div class="row"><span class="name">${chip(c)}<span>${esc(c.name)}<span class="sub" style="display:block">Débito</span></span></span>${money(bal(c))}</div><div class="row sub" style="margin-top:12px"><span>Entrou ${val(sum(l.filter(t=>t.type==='in')),'in')}</span><span>Saiu ${val(sum(l.filter(t=>t.type==='out')),'out')}</span></div></button>`}).join('');
     h+='<button class="pill dark wide" data-act="new-card">＋ Novo cartão de débito</button>';
   }else{
     const m=today().slice(0,7),now=of('tx').filter(t=>t.date.startsWith(m));
@@ -207,7 +234,7 @@ function detailHTML(){
   const x=isCard?items[detail.id]:cats().find(c=>c.id===detail.id);
   if(!x){detail=null;return homeHTML()}
   const list=txs().filter(t=>isCard?t.card===x.id:catOf(t).id===x.id);
-  let h=`<div class="back"><button class="round" data-act="back" aria-label="Voltar">${svg('back')}</button><span class="ico" style="background:var(--card)">${svg(isCard?'card':x.icon)}</span><h2 style="flex:1">${esc(x.name)}</h2>${x.fixed?'':`<button class="pill" data-act="edit-${isCard?'card':'cat'}" data-id="${esc(x.id)}">Editar</button>`}</div>`;
+  let h=`<div class="back"><button class="round" data-act="back" aria-label="Voltar">${svg('back')}</button>${isCard?chip(x):`<span class="ico" style="background:var(--card)">${svg(x.icon)}</span>`}<h2 style="flex:1">${esc(x.name)}</h2>${x.fixed?'':`<button class="pill" data-act="edit-${isCard?'card':'cat'}" data-id="${esc(x.id)}">Editar</button>`}</div>`;
   if(isCard){
     h+=`<section class="hero"><div class="big${bal(x)<0?' neg':''}">${brl(bal(x))}</div><div class="sub">Saldo no ${esc(x.name)}</div></section>`;
     h+=`<div class="box row"><div><div class="sub">Entrou</div><span class="num">${val(sum(list.filter(t=>t.type==='in')),'in')}</span></div><div><div class="sub">Saiu</div><span class="num">${val(sum(list.filter(t=>t.type==='out')),'out')}</span></div><div><div class="sub">Saldo inicial</div>${money(x.initial)}</div></div>`;
@@ -245,38 +272,58 @@ function render(){
   paint();
   if(!ready)return;
   $('top').hidden=!(nav==='home'&&!detail)&&nav==='home';
-  $('view').innerHTML=nav==='profile'?profileHTML():detail?detailHTML():homeHTML();
+  $('view').innerHTML=nav==='profile'?profileHTML():nav==='summary'?summaryHTML():detail?detailHTML():homeHTML();
 }
 
 /* formulários */
 const head=t=>`<div class="row"><h2>${t}</h2><button type="button" class="round" data-act="close" aria-label="Fechar">${svg('x')}</button></div>`;
 const moneyField=(label,v)=>`<label for="amount">${label}</label><input id="amount" data-money readonly inputmode="none" placeholder="0,00" value="${v?(v/100).toFixed(2).replace('.',','):''}"><div class="pad">${['1','2','3','4','5','6','7','8','9',',','0','⌫'].map(k=>`<button type="button" data-key="${k}" aria-label="${k==='⌫'?'Apagar':k}">${k}</button>`).join('')}</div>`;
 const pick=(group,id,icon,label,on)=>`<button type="button" data-pick="${group}" data-id="${esc(id)}" aria-pressed="${on}">${svg(icon)}<span>${esc(label)}</span></button>`;
-const catPicks=()=>cats().filter(c=>c.type===sheet.type).map(c=>pick('cat',c.id,c.icon,c.name,sheet.cat===c.id)).join('');
+const iconBtn=(group,id,name,icon,cls='',style='')=>`<button type="button" class="${cls}" style="${style}" data-pick="${group}" data-id="${esc(id)}" aria-label="${esc(name)}" title="${esc(name)}" aria-pressed="${sheet[group]===id}">${svg(icon)}</button>`;
+const catPicks=()=>cats().filter(c=>c.type===sheet.type).map(c=>iconBtn('cat',c.id,c.name,c.icon)).join('');
+const cardPicks=()=>cards().map(c=>iconBtn('card',c.id,c.name,'card','cc'+light(colorOf(c)),'background:'+COLORS[colorOf(c)])).join('');
+const pickName=g=>{const x=g==='cat'?cats().find(c=>c.id===sheet.cat):items[sheet.card];return x?x.name:''};
 const foot=()=>`<div class="err" id="err" role="alert"></div><button class="pill dark wide">Salvar</button>${sheet.id?'<button type="button" class="pill wide" data-act="del">Excluir</button>':''}`;
 function open(kind,item,init={}){
   const i=item||{};
-  sheet={kind,id:i.id,type:i.type||init.type||'out',card:i.card||init.card||(cards()[0]||{}).id,icon:i.icon||'plus'};
+  sheet={color:item&&kind==='card'?colorOf(i):'',kind,id:i.id,type:i.type||init.type||'out',card:i.card||init.card||(cards()[0]||{}).id,icon:i.icon||'plus'};
   sheet.cat=item&&kind==='tx'?catOf(i).id:init.cat||general(sheet.type);
   let h;
   if(kind==='tx')h=head(item?'Editar lançamento':'Novo lançamento')
     +`<div class="seg">${[['in','Entrada'],['out','Saída']].map(([v,l])=>`<button type="button" data-pick="type" data-id="${v}" aria-pressed="${sheet.type===v}">${l}</button>`).join('')}</div>`
     +moneyField('Valor (R$)',i.amount)
-    +`<div class="label">Cartão</div><div class="picks">${cards().map(c=>pick('card',c.id,'card',c.name,sheet.card===c.id)).join('')}</div>`
-    +`<div class="label">Categoria</div><div class="picks" id="catpicks">${catPicks()}</div>`
+    +`<div class="label">Cartão: <b id="cardname">${esc(pickName('card'))}</b></div><div class="icons">${cardPicks()}</div>`
+    +`<div class="label">Categoria: <b id="catname">${esc(pickName('cat'))}</b></div><div class="icons" id="catpicks">${catPicks()}</div>`
     +`<label for="desc">Descrição (opcional)</label><input id="desc" maxlength="80" autocomplete="off" value="${esc(i.desc||'')}"><label for="date">Data</label><input id="date" type="date" value="${esc(i.date||today())}">`;
   else if(kind==='card')h=head(item?'Editar cartão':'Novo cartão de débito')
-    +`<label for="name">Nome</label><input id="name" maxlength="30" autocomplete="off" placeholder="Nubank, PagBank…" value="${esc(i.name||'')}">`+moneyField(item?'Saldo inicial (R$)':'Quanto tem nele hoje (R$)',i.initial);
+    +`<label for="name">Nome</label><input id="name" maxlength="30" autocomplete="off" placeholder="Nubank, PagBank…" value="${esc(i.name||'')}">`+moneyField(item?'Saldo inicial (R$)':'Quanto tem nele hoje (R$)',i.initial)
+    +`<div class="label">Cor do cartão</div><div class="icons colors">${Object.keys(COLORS).map(k=>iconBtn('color',k,k,'card','cc'+light(k),'background:'+COLORS[k]).replace(/aria-pressed="\w+"/,`aria-pressed="${(sheet.color||guessColor(i.name))===k}"`)).join('')}</div>`;
   else h=head(item?'Editar categoria':'Nova categoria')
     +`<label for="name">Nome</label><input id="name" maxlength="30" autocomplete="off" value="${esc(i.name||'')}">`
     +(item?'':`<div class="seg">${[['in','Receita'],['out','Despesa']].map(([v,l])=>`<button type="button" data-pick="type" data-id="${v}" aria-pressed="${sheet.type===v}">${l}</button>`).join('')}</div>`)
-    +`<div class="label">Ícone</div><div class="picks">${['plus','money','work','food','cart','car','house','receipt','health','game','bag','study','repeat','gift','pet','travel','phone','fit'].map(k=>`<button type="button" data-pick="icon" data-id="${k}" aria-label="Ícone ${k}" aria-pressed="${sheet.icon===k}" style="min-height:52px">${svg(k)}</button>`).join('')}</div>`;
-  $('sheet').innerHTML='<form id="form" novalidate>'+h+foot()+'</form>';
-  $('veil').hidden=false;$('sheet').scrollTop=0;
+    +`<div class="label">Ícone</div><div class="icons">${['plus','money','work','food','cart','car','house','receipt','health','game','bag','study','repeat','gift','pet','travel','phone','fit'].map(k=>`<button type="button" data-pick="icon" data-id="${k}" aria-label="Ícone ${k}" aria-pressed="${sheet.icon===k}">${svg(k)}</button>`).join('')}</div>`;
+  $('sheet').innerHTML=`<form id="form" novalidate data-type="${kind==='tx'?sheet.type:''}">`+h+foot()+'</form>';
+  showSheet();$('sheet').scrollTop=0;
   const p=document.querySelector('.pad');if(p)p.hidden=!!item||kind==='card';
   fresh=true;
 }
-function close(){sheet=null;$('veil').hidden=true}
+const calm=matchMedia('(prefers-reduced-motion: reduce)');
+const anim=(el,frames,ms,extra)=>calm.matches||!el.animate?null:el.animate(frames,{duration:ms,easing:'cubic-bezier(.32,.72,0,1)',...extra});
+let closing=null;
+function showSheet(){
+  const v=$('veil'),isNew=v.hidden||closing;
+  if(closing){closing.cancel();closing=null;v.classList.remove('closing')}
+  v.hidden=false;
+  if(isNew)anim($('sheet'),[{transform:'translateY(100%)'},{transform:'none'}],420);
+}
+function close(){
+  sheet=null;const v=$('veil');if(v.hidden||closing)return;
+  const a=anim($('sheet'),[{transform:'none'},{transform:'translateY(100%)'}],300,{fill:'forwards'});
+  if(!a){v.hidden=true;return}
+  closing=a;v.classList.add('closing');
+  a.onfinish=()=>{v.hidden=true;v.classList.remove('closing');a.cancel();closing=null};
+}
+const slide=from=>anim($('view'),[{transform:`translateX(${from})`,opacity:.3},{transform:'none',opacity:1}],380);
 let fresh=true;
 function press(k){
   const i=document.querySelector('[data-money]');if(!i)return;
@@ -365,10 +412,11 @@ document.addEventListener('click',e=>{
   if(p){
     const g=p.dataset.pick;sheet[g]=p.dataset.id;
     document.querySelectorAll(`[data-pick="${g}"]`).forEach(x=>x.setAttribute('aria-pressed',x===p));
-    if(g==='type'){sheet.cat=general(sheet.type);if($('catpicks'))$('catpicks').innerHTML=catPicks()}
+    if(g==='card'||g==='cat')$(g+'name').textContent=pickName(g);
+    if(g==='type'){if($('catpicks'))$('form').dataset.type=sheet.type;sheet.cat=general(sheet.type);if($('catpicks')){$('catpicks').innerHTML=catPicks();$('catname').textContent=pickName('cat')}}
     return;
   }
-  const n=e.target.closest('[data-nav]');if(n){nav=n.dataset.nav;detail=null;month=today().slice(0,7);render();return scrollTo(0,0)}
+  const n=e.target.closest('[data-nav]');if(n){close();nav=n.dataset.nav;detail=null;month=today().slice(0,7);render();return scrollTo(0,0)}
   const b=e.target.closest('[data-act]');if(!b)return;
   const a=b.dataset.act,id=b.dataset.id;
   if(a==='theme')return setTheme(isDark()?'light':'dark');
@@ -379,8 +427,8 @@ document.addEventListener('click',e=>{
   if(a.startsWith('bk-'))return backup(a);
   if(a==='tab'){tab=id;month=today().slice(0,7);render()}
   else if(a==='filter'){filter=id;render()}
-  else if(a==='open'){detail={kind:b.dataset.kind,id};render();scrollTo(0,0)}
-  else if(a==='back'){detail=null;render()}
+  else if(a==='open'){detail={kind:b.dataset.kind,id};render();scrollTo(0,0);slide('40%')}
+  else if(a==='back'){detail=null;render();slide('-25%')}
   else if(a==='month'){const [y,m]=month.split('-').map(Number),d=new Date(y,m-1+Number(id),1);month=d.getFullYear()+'-'+pad(d.getMonth()+1);render()}
   else if(a==='add'){
     if(!cards().length)return open('card');
@@ -412,10 +460,15 @@ document.addEventListener('submit',e=>{
     it.name=val('name');if(!it.name)return bad('Dê um nome.');
     if(sheet.kind==='card')it.initial=cents(val('amount'));
     else{it.icon=sheet.icon;it.type=sheet.type}
+    if(sheet.kind==='card')it.color=sheet.color||guessColor(it.name);
   }
   put(it);close();render();
 });
 document.addEventListener('change',e=>{if(e.target.id==='bkfile'&&e.target.files[0]){e.target.files[0].text().then(restore);e.target.value=''}});
+document.addEventListener('input',e=>{
+  if(e.target.id!=='name'||!sheet||sheet.kind!=='card'||sheet.color)return;
+  const g=guessColor(e.target.value);document.querySelectorAll('[data-pick=color]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.id===g));
+});
 document.addEventListener('focusin',e=>{const p=document.querySelector('.pad');if(p&&e.target.matches('input'))p.hidden=!e.target.matches('[data-money]')});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape')return close();
@@ -423,12 +476,9 @@ document.addEventListener('keydown',e=>{
   const k=e.key==='Backspace'?'⌫':e.key==='.'?',':e.key;
   if(/^[0-9,⌫]$/.test(k)){e.preventDefault();press(k)}
 });
-$('today').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
+$('today').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'short',day:'numeric',month:'short'});
 render();boot();
-if(!window.claude){
-  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
-}
+if(!window.claude&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 </script>
 </body>
